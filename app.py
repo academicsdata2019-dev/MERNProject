@@ -340,16 +340,46 @@ def admin_portal(user):
                     c.execute("INSERT INTO faculty(faculty_name,employee_code,email,user_id) VALUES(%s,%s,%s,%s)",(name,code or None,email or None,u["user_id"]))
                 st.success("Faculty account created.")
     with tabs[2]:
-        st.subheader("Reset Student Password")
-        st.caption("Select a student with an existing login account and set a new password.")
-        ss=many("SELECT s.student_id,s.roll_no,s.student_name,u.user_id,u.username FROM students s JOIN users u ON u.user_id=s.user_id WHERE s.is_active AND u.role='STUDENT' ORDER BY s.roll_no")
-        if ss:
-            opts={f"{x['roll_no']} — {x['student_name']} (Username: {x['username']})":x for x in ss}
-            pick=st.selectbox("Select student",list(opts),key="reset_student_pick")
-            selected=opts[pick]
+        st.subheader("Bulk Password Generator")
+        st.caption("Generate student login credentials using: first 4 characters of first name + SLICA@ + Roll No. Example: AsodSLICA@1")
+        unlinked=many("SELECT * FROM students WHERE is_active AND user_id IS NULL ORDER BY roll_no")
+        if unlinked:
+            bulk_rows=[]
+            for student in unlinked:
+                first_name=(student["student_name"] or "").strip().split()[0]
+                bulk_rows.append({"student_id":student["student_id"],"roll_no":str(student["roll_no"]),"student_name":student["student_name"],"username":str(student["roll_no"]),"temporary_password":first_name[:4]+"SLICA@"+str(student["roll_no"]).strip()})
+            st.write(f"Students without login accounts: **{len(bulk_rows)}**")
+            if st.button("Generate bulk passwords",type="primary",key="generate_bulk_student_passwords"):
+                st.session_state["spms_bulk_password_preview"]=pd.DataFrame([{k:v for k,v in row.items() if k!="student_id"} for row in bulk_rows])
+            if "spms_bulk_password_preview" in st.session_state:
+                st.dataframe(st.session_state["spms_bulk_password_preview"],use_container_width=True,hide_index=True)
+                st.download_button("Download credentials (CSV)",st.session_state["spms_bulk_password_preview"].to_csv(index=False).encode("utf-8-sig"),"SPMS_Student_Login_Credentials.csv","text/csv",key="download_bulk_student_credentials")
+                st.warning("This file contains plain-text temporary passwords. Store it securely and distribute credentials privately.")
+                if st.button("Create login accounts for all listed students",key="create_all_bulk_student_logins"):
+                    created=0
+                    with db() as c:
+                        for row in bulk_rows:
+                            user=c.execute("INSERT INTO users(username,password_hash,full_name,role) VALUES(%s,%s,%s,'STUDENT') ON CONFLICT(username) DO NOTHING RETURNING user_id",(row["username"],pw_hash(row["temporary_password"]),row["student_name"])).fetchone()
+                            if user:
+                                c.execute("UPDATE students SET user_id=%s WHERE student_id=%s AND user_id IS NULL",(user["user_id"],row["student_id"]))
+                                created+=1
+                    st.session_state.pop("spms_bulk_password_preview",None)
+                    st.success(f"Created {created} student login accounts.")
+                    st.rerun()
+        else:
+            st.success("All active students already have login accounts.")
+
+        st.divider()
+        st.subheader("Reset Existing Student Password")
+        st.caption("Select any student who already has a login account and set a new password.")
+        linked=many("SELECT s.student_id,s.roll_no,s.student_name,u.user_id,u.username FROM students s JOIN users u ON u.user_id=s.user_id WHERE s.is_active AND u.role='STUDENT' ORDER BY s.roll_no")
+        if linked:
+            reset_options={f"{x['roll_no']} — {x['student_name']} (Username: {x['username']})":x for x in linked}
+            reset_pick=st.selectbox("Select student",list(reset_options),key="reset_student_pick")
+            selected=reset_options[reset_pick]
             with st.form("reset_student_password_form"):
-                new_password=st.text_input("New password",type="password")
-                confirm_password=st.text_input("Confirm new password",type="password")
+                new_password=st.text_input("New password",type="password",key="reset_student_new_password")
+                confirm_password=st.text_input("Confirm new password",type="password",key="reset_student_confirm_password")
                 reset=st.form_submit_button("Reset student password",type="primary")
             st.warning("The new password takes effect immediately. Share it with the student privately.")
             if reset:
