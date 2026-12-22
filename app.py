@@ -111,20 +111,30 @@ def student_portal(user):
                     st.success("Request submitted for faculty approval.")
         else:
             st.write("Search your partner. Leave partner empty to request an individual project, which requires faculty approval.")
-            q=st.text_input("Partner roll number or name")
-            hits=many("SELECT student_id,roll_no,student_name FROM students WHERE is_active AND (LOWER(roll_no)=LOWER(%s) OR LOWER(student_name) LIKE LOWER(%s)) LIMIT 20",(q,f"%{q}%")) if q else []
-            opts={f"{x['roll_no']} — {x['student_name']}":x["student_id"] for x in hits if x["student_id"]!=s["student_id"]}
-            pick=st.selectbox("Partner",["-- Individual project request --"]+list(opts))
+            partner_roll=st.text_input("Partner Roll No",placeholder="Enter partner roll number")
+            partner=None
+            if partner_roll.strip():
+                partner=one("SELECT student_id,roll_no,student_name FROM students WHERE is_active AND roll_no=%s AND academic_year=%s LIMIT 1",(partner_roll.strip(),s["academic_year"]))
+            st.text_input("Partner Name",value=partner["student_name"] if partner else "",disabled=True,placeholder="Student name will appear automatically")
+            if partner_roll.strip() and not partner:
+                st.warning("No active student found for this roll number in the selected academic year.")
+            if partner and partner["student_id"]==s["student_id"]:
+                st.error("You cannot register yourself as your own partner.")
             reason=st.text_area("Reason for individual project (if applicable)")
             if st.button("Register group",type="primary"):
                 try:
-                    ids=[s["student_id"]]+([opts[pick]] if pick!="-- Individual project request --" else [])
-                    no,gid=create_group(ids,s["academic_year"])
-                    if len(ids)==1:
-                        with db() as c: c.execute("INSERT INTO group_requests(group_id,requested_by,request_type,reason) VALUES(%s,%s,'INDIVIDUAL_PROJECT',%s)",(gid,s["student_id"],reason or "Individual project permission requested"))
-                        st.warning(f"{no} created provisionally; faculty approval is required.")
-                    else: st.success(f"{no} registered.")
-                    st.rerun()
+                    if partner_roll.strip() and not partner:
+                        st.error("Enter a valid partner roll number before registering.")
+                    elif partner and partner["student_id"]==s["student_id"]:
+                        st.error("You cannot register yourself as your own partner.")
+                    else:
+                        ids=[s["student_id"]]+([partner["student_id"]] if partner else [])
+                        no,gid=create_group(ids,s["academic_year"])
+                        if len(ids)==1:
+                            with db() as c: c.execute("INSERT INTO group_requests(group_id,requested_by,request_type,reason) VALUES(%s,%s,'INDIVIDUAL_PROJECT',%s)",(gid,s["student_id"],reason or "Individual project permission requested"))
+                            st.warning(f"{no} created provisionally; faculty approval is required.")
+                        else: st.success(f"{no} registered.")
+                        st.rerun()
                 except Exception as e: st.error(str(e))
     elif page=="Project Definition":
         st.title("Project Definition")
