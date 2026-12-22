@@ -340,14 +340,48 @@ def admin_portal(user):
                     c.execute("INSERT INTO faculty(faculty_name,employee_code,email,user_id) VALUES(%s,%s,%s,%s)",(name,code or None,email or None,u["user_id"]))
                 st.success("Faculty account created.")
     with tabs[2]:
+        st.subheader("Bulk Password Generator")
+        st.caption("Password format: first 4 characters of the first name + SLICA@ + Roll No. Example: AsodSLICA@1")
         ss=many("SELECT * FROM students WHERE is_active AND user_id IS NULL ORDER BY roll_no")
         if ss:
-            opts={f"{x['roll_no']} — {x['student_name']}":x for x in ss}; pick=st.selectbox("Student",list(opts)); uname=st.text_input("Username",opts[pick]["roll_no"]); pw=st.text_input("Temporary password",type="password")
+            def generated_student_password(student):
+                first_name=(student["student_name"] or "").strip().split()[0]
+                return first_name[:4] + "SLICA@" + str(student["roll_no"]).strip()
+            bulk_rows=[{"student_id":x["student_id"],"roll_no":str(x["roll_no"]),"student_name":x["student_name"],"username":str(x["roll_no"]),"temporary_password":generated_student_password(x)} for x in ss]
+            preview=pd.DataFrame([{k:v for k,v in row.items() if k!="student_id"} for row in bulk_rows])
+            st.write(f"Students without login accounts: **{len(bulk_rows)}**")
+            if st.button("Generate bulk passwords",type="primary"):
+                st.session_state["spms_bulk_password_preview"]=preview
+            if "spms_bulk_password_preview" in st.session_state:
+                st.dataframe(st.session_state["spms_bulk_password_preview"],use_container_width=True,hide_index=True)
+                st.download_button("Download credentials (CSV)",st.session_state["spms_bulk_password_preview"].to_csv(index=False).encode("utf-8-sig"),"SPMS_Student_Login_Credentials.csv","text/csv")
+                st.warning("The downloaded file contains plain-text temporary passwords. Store it securely and share each student's credentials privately.")
+                if st.button("Create login accounts for all listed students"):
+                    created=0
+                    with db() as c:
+                        for row in bulk_rows:
+                            u=c.execute("INSERT INTO users(username,password_hash,full_name,role) VALUES(%s,%s,%s,'STUDENT') ON CONFLICT(username) DO NOTHING RETURNING user_id",(row["username"],pw_hash(row["temporary_password"]),row["student_name"])).fetchone()
+                            if u:
+                                c.execute("UPDATE students SET user_id=%s WHERE student_id=%s AND user_id IS NULL",(u["user_id"],row["student_id"]))
+                                created+=1
+                    st.session_state.pop("spms_bulk_password_preview",None)
+                    st.success(f"Created {created} student login accounts.")
+                    st.rerun()
+            st.divider()
+            st.subheader("Create Individual Student Login")
+            opts={f"{x['roll_no']} — {x['student_name']}":x for x in ss}
+            pick=st.selectbox("Student",list(opts))
+            uname=st.text_input("Username",str(opts[pick]["roll_no"]))
+            pw=st.text_input("Temporary password",type="password")
             if st.button("Create student login"):
-                with db() as c:
-                    u=c.execute("INSERT INTO users(username,password_hash,full_name,role) VALUES(%s,%s,%s,'STUDENT') RETURNING user_id",(uname,pw_hash(pw),opts[pick]["student_name"])).fetchone()
-                    c.execute("UPDATE students SET user_id=%s WHERE student_id=%s",(u["user_id"],opts[pick]["student_id"]))
-                st.success("Student login created.")
+                if not uname.strip() or not pw: st.error("Username and password are required.")
+                else:
+                    with db() as c:
+                        u=c.execute("INSERT INTO users(username,password_hash,full_name,role) VALUES(%s,%s,%s,'STUDENT') RETURNING user_id",(uname,pw_hash(pw),opts[pick]["student_name"])).fetchone()
+                        c.execute("UPDATE students SET user_id=%s WHERE student_id=%s",(u["user_id"],opts[pick]["student_id"]))
+                    st.success("Student login created.")
+        else:
+            st.success("All active students already have login accounts.")
     with tabs[3]:
         st.dataframe(pd.DataFrame(many("SELECT g.group_number,g.academic_year,s.roll_no,s.student_name,p.title FROM project_groups g LEFT JOIN group_members m ON m.group_id=g.group_id AND m.left_at IS NULL LEFT JOIN students s USING(student_id) LEFT JOIN projects p ON p.group_id = g.group_id ORDER BY g.created_at DESC")),use_container_width=True,hide_index=True)
 
