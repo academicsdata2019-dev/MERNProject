@@ -361,7 +361,8 @@ def admin_portal(user):
                 display_preview=st.session_state["spms_bulk_password_preview"].copy()
                 if not show_bulk_passwords:
                     display_preview["temporary_password"]="••••••••••••"
-                st.dataframe(display_preview,use_container_width=True,hide_index=True)
+                styled_preview=display_preview.style.set_properties(subset=["roll_no"],**{"text-align":"center"})
+                st.dataframe(styled_preview,use_container_width=True,hide_index=True)
                 st.download_button("Download credentials (CSV)",st.session_state["spms_bulk_password_preview"].to_csv(index=False).encode("utf-8-sig"),"SPMS_Student_Login_Credentials.csv","text/csv",key="download_bulk_student_credentials")
                 st.warning("This file contains plain-text temporary passwords. Store it securely and distribute credentials privately.")
                 if st.button("Create login accounts for all listed students",key="create_all_bulk_student_logins"):
