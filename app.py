@@ -300,7 +300,7 @@ def admin_portal(user):
                     c.execute("UPDATE students SET user_id=%s WHERE student_id=%s",(u["user_id"],opts[pick]["student_id"]))
                 st.success("Student login created.")
     with tabs[3]:
-        st.dataframe(pd.DataFrame(many("SELECT g.group_number,g.academic_year,s.roll_no,s.student_name,p.title FROM project_groups g LEFT JOIN group_members m ON m.group_id=g.group_id AND m.left_at IS NULL LEFT JOIN students s USING(student_id) LEFT JOIN projects p USING(group_id) ORDER BY g.created_at DESC")),use_container_width=True,hide_index=True)
+        st.dataframe(pd.DataFrame(many("SELECT g.group_number,g.academic_year,s.roll_no,s.student_name,p.title FROM project_groups g LEFT JOIN group_members m ON m.group_id=g.group_id AND m.left_at IS NULL LEFT JOIN students s USING(student_id) LEFT JOIN projects p ON p.group_id = g.group_id ORDER BY g.created_at DESC")),use_container_width=True,hide_index=True)
 
 try:
     init()
