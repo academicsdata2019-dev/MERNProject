@@ -1,6 +1,7 @@
-import os, hashlib, hmac, secrets
+import os, hashlib, hmac, secrets, re
 import streamlit as st
 import pandas as pd
+import pdfplumber
 import psycopg
 from psycopg.rows import dict_row
 
@@ -269,17 +270,65 @@ def admin_portal(user):
     tabs=st.tabs(["Import Students","Create Faculty","Create Student Login","Groups"])
     with tabs[0]:
         year=st.text_input("Academic year", "2026-27")
-        f=st.file_uploader("Upload student Excel (.xlsx)",type=["xlsx"])
-        st.caption("Required columns: Roll No and Student Name. Optional: Email and Phone.")
-        if f and st.button("Import / Update students"):
-            df=pd.read_excel(f); df.columns=[str(x).strip().lower().replace(" ","_") for x in df.columns]
-            if not {"roll_no","student_name"}.issubset(df.columns): st.error("Missing required columns.")
-            else:
-                with db() as c:
-                    for _,r in df.iterrows():
-                        if pd.isna(r["roll_no"]) or pd.isna(r["student_name"]): continue
-                        c.execute("INSERT INTO students(roll_no,student_name,email,phone,academic_year) VALUES(%s,%s,%s,%s,%s) ON CONFLICT(roll_no) DO UPDATE SET student_name=EXCLUDED.student_name,email=EXCLUDED.email,phone=EXCLUDED.phone,academic_year=EXCLUDED.academic_year,is_active=TRUE",(str(r["roll_no"]).strip(),str(r["student_name"]).strip(),None if "email" not in df or pd.isna(r.get("email")) else str(r.get("email")),None if "phone" not in df or pd.isna(r.get("phone")) else str(r.get("phone")),year))
-                st.success("Student master imported.")
+        f=st.file_uploader("Upload student attendance list (PDF) or Excel (.xlsx)",type=["pdf","xlsx"])
+        st.caption("PDF attendance-register format and Excel files are supported. Required fields: Roll No and Student Name. Email and Phone are optional.")
+        def parse_attendance_pdf(uploaded_pdf):
+            records=[]
+            with pdfplumber.open(uploaded_pdf) as pdf:
+                for page in pdf.pages:
+                    words=page.extract_words(x_tolerance=2,y_tolerance=3,keep_blank_chars=False)
+                    midpoint=page.width/2
+                    for side_words in ([w for w in words if w["x0"] < midpoint], [w for w in words if w["x0"] >= midpoint]):
+                        side_words=sorted(side_words,key=lambda w:(w["top"],w["x0"]))
+                        lines=[]
+                        for word in side_words:
+                            if not lines or abs(word["top"]-lines[-1]["top"])>2.5:
+                                lines.append({"top":word["top"],"words":[word]})
+                            else:
+                                lines[-1]["words"].append(word)
+                        for line in lines:
+                            tokens=[w["text"].strip() for w in sorted(line["words"],key=lambda w:w["x0"])]
+                            if len(tokens)<2 or not re.fullmatch(r"\\d{1,3}",tokens[0]):
+                                continue
+                            roll=int(tokens[0])
+                            name=" ".join(tokens[1:]).strip()
+                            if 1 <= roll <= 200 and re.search(r"[A-Za-z]",name) and len(name)>=3:
+                                records.append({"roll_no":str(roll),"student_name":name.title(),"email":None,"phone":None})
+            unique={}
+            for row in records:
+                unique[row["roll_no"]]=row
+            return pd.DataFrame(list(unique.values()),columns=["roll_no","student_name","email","phone"])
+        if f:
+            try:
+                if f.name.lower().endswith(".pdf"):
+                    df=parse_attendance_pdf(f)
+                else:
+                    df=pd.read_excel(f)
+                    df.columns=[str(x).strip().lower().replace(" ","_") for x in df.columns]
+                    aliases={"roll_no":["roll_no","rollno","roll_number","no"],"student_name":["student_name","name"]}
+                    for target,choices in aliases.items():
+                        if target not in df.columns:
+                            match=next((col for col in choices if col in df.columns),None)
+                            if match: df=df.rename(columns={match:target})
+                if not {"roll_no","student_name"}.issubset(df.columns):
+                    st.error("Could not identify Roll No and Student Name. Please check the file format.")
+                elif df.empty:
+                    st.error("No student records could be extracted. Please check the PDF or Excel file.")
+                else:
+                    st.success(f"Detected {len(df)} student records.")
+                    st.dataframe(df[["roll_no","student_name"]],use_container_width=True,hide_index=True)
+                    if st.button("Import / Update students",type="primary"):
+                        imported=0
+                        with db() as c:
+                            for _,r in df.iterrows():
+                                if pd.isna(r["roll_no"]) or pd.isna(r["student_name"]): continue
+                                email=r.get("email")
+                                phone=r.get("phone")
+                                c.execute("INSERT INTO students(roll_no,student_name,email,phone,academic_year) VALUES(%s,%s,%s,%s,%s) ON CONFLICT(roll_no) DO UPDATE SET student_name=EXCLUDED.student_name,email=EXCLUDED.email,phone=EXCLUDED.phone,academic_year=EXCLUDED.academic_year,is_active=TRUE",(str(r["roll_no"]).strip(),str(r["student_name"]).strip(),None if email is None or pd.isna(email) else str(email),None if phone is None or pd.isna(phone) else str(phone),year))
+                                imported+=1
+                        st.success(f"Successfully imported / updated {imported} students for {year}.")
+            except Exception as e:
+                st.error(f"Unable to read the uploaded file: {e}")
     with tabs[1]:
         with st.form("faculty"):
             name=st.text_input("Faculty name"); code=st.text_input("Employee code"); email=st.text_input("Email"); uname=st.text_input("Username"); pw=st.text_input("Temporary password",type="password"); ok=st.form_submit_button("Create faculty account")
