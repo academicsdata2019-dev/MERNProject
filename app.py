@@ -347,12 +347,21 @@ def admin_portal(user):
             bulk_rows=[]
             for student in unlinked:
                 first_name=(student["student_name"] or "").strip().split()[0]
-                bulk_rows.append({"student_id":student["student_id"],"roll_no":str(student["roll_no"]),"student_name":student["student_name"],"username":str(student["roll_no"]),"temporary_password":first_name[:4]+"SLICA@"+str(student["roll_no"]).strip()})
+                roll_text=str(student["roll_no"]).strip()
+                try:
+                    username="SLICA-" + str(int(roll_text)).zfill(3)
+                except ValueError:
+                    username="SLICA-" + roll_text
+                bulk_rows.append({"student_id":student["student_id"],"roll_no":roll_text,"student_name":student["student_name"],"username":username,"temporary_password":first_name[:4]+"SLICA@"+roll_text})
             st.write(f"Students without login accounts: **{len(bulk_rows)}**")
             if st.button("Generate bulk passwords",type="primary",key="generate_bulk_student_passwords"):
                 st.session_state["spms_bulk_password_preview"]=pd.DataFrame([{k:v for k,v in row.items() if k!="student_id"} for row in bulk_rows])
             if "spms_bulk_password_preview" in st.session_state:
-                st.dataframe(st.session_state["spms_bulk_password_preview"],use_container_width=True,hide_index=True)
+                show_bulk_passwords=st.checkbox("Show / Hide generated passwords",value=False,key="show_bulk_student_passwords")
+                display_preview=st.session_state["spms_bulk_password_preview"].copy()
+                if not show_bulk_passwords:
+                    display_preview["temporary_password"]="••••••••••••"
+                st.dataframe(display_preview,use_container_width=True,hide_index=True)
                 st.download_button("Download credentials (CSV)",st.session_state["spms_bulk_password_preview"].to_csv(index=False).encode("utf-8-sig"),"SPMS_Student_Login_Credentials.csv","text/csv",key="download_bulk_student_credentials")
                 st.warning("This file contains plain-text temporary passwords. Store it securely and distribute credentials privately.")
                 if st.button("Create login accounts for all listed students",key="create_all_bulk_student_logins"):
