@@ -342,17 +342,15 @@ def admin_portal(user):
     with tabs[2]:
         st.subheader("Bulk Password Generator")
         st.caption("Generate student login credentials using: first 4 characters of first name + SLICA@ + Roll No. Example: AsodSLICA@1")
-        unlinked=many("SELECT * FROM students WHERE is_active AND user_id IS NULL ORDER BY roll_no")
+        unlinked=many("SELECT * FROM students WHERE is_active AND user_id IS NULL ORDER BY roll_no::integer")
         if unlinked:
             bulk_rows=[]
             for student in unlinked:
                 first_name=(student["student_name"] or "").strip().split()[0]
-                roll_text=str(student["roll_no"]).strip()
-                try:
-                    username="SLICA-" + str(int(roll_text)).zfill(3)
-                except ValueError:
-                    username="SLICA-" + roll_text
-                bulk_rows.append({"student_id":student["student_id"],"roll_no":roll_text,"student_name":student["student_name"],"username":username,"temporary_password":first_name[:4]+"SLICA@"+roll_text})
+                roll_number=int(student["roll_no"])
+                roll_text=str(roll_number)
+                username=f"SLICA-{roll_number:03d}"
+                bulk_rows.append({"student_id":student["student_id"],"roll_no":roll_number,"student_name":student["student_name"],"username":username,"temporary_password":first_name[:4]+"SLICA@"+roll_text})
             st.write(f"Students without login accounts: **{len(bulk_rows)}**")
             if st.button("Generate bulk passwords",type="primary",key="generate_bulk_student_passwords"):
                 st.session_state["spms_bulk_password_preview"]=pd.DataFrame([{k:v for k,v in row.items() if k!="student_id"} for row in bulk_rows])
@@ -383,7 +381,7 @@ def admin_portal(user):
         st.divider()
         st.subheader("Reset Existing Student Password")
         st.caption("Select any student who already has a login account and set a new password.")
-        linked=many("SELECT s.student_id,s.roll_no,s.student_name,u.user_id,u.username FROM students s JOIN users u ON u.user_id=s.user_id WHERE s.is_active AND u.role='STUDENT' ORDER BY s.roll_no")
+        linked=many("SELECT s.student_id,s.roll_no,s.student_name,u.user_id,u.username FROM students s JOIN users u ON u.user_id=s.user_id WHERE s.is_active AND u.role='STUDENT' ORDER BY s.roll_no::integer")
         if linked:
             reset_options={f"{x['roll_no']} — {x['student_name']} (Username: {x['username']})":x for x in linked}
             reset_pick=st.selectbox("Select student",list(reset_options),key="reset_student_pick")
