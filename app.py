@@ -369,8 +369,10 @@ def admin_portal(user):
                 table.spms-credentials th:not(:first-child), table.spms-credentials td:not(:first-child) {text-align:left;}
                 </style>
                 """, unsafe_allow_html=True)
+                display_preview=display_preview.rename(columns={"roll_no":"Roll No.","student_name":"Student Name","username":"Username","temporary_password":"Temporary Password"})
                 st.markdown(display_preview.to_html(index=False,escape=True,classes="spms-credentials"),unsafe_allow_html=True)
-                st.download_button("Download credentials (CSV)",st.session_state["spms_bulk_password_preview"].to_csv(index=False).encode("utf-8-sig"),"SPMS_Student_Login_Credentials.csv","text/csv",key="download_bulk_student_credentials")
+                download_preview=st.session_state["spms_bulk_password_preview"].rename(columns={"roll_no":"Roll No.","student_name":"Student Name","username":"Username","temporary_password":"Temporary Password"})
+                st.download_button("Download credentials (CSV)",download_preview.to_csv(index=False).encode("utf-8-sig"),"SPMS_Student_Login_Credentials.csv","text/csv",key="download_bulk_student_credentials")
                 st.warning("This file contains plain-text temporary passwords. Store it securely and distribute credentials privately.")
                 if st.button("Create login accounts for all listed students",key="create_all_bulk_student_logins"):
                     created=0
