@@ -361,8 +361,15 @@ def admin_portal(user):
                 display_preview=st.session_state["spms_bulk_password_preview"].copy()
                 if not show_bulk_passwords:
                     display_preview["temporary_password"]="••••••••••••"
-                styled_preview=display_preview.style.set_properties(subset=["roll_no"],**{"text-align":"center"}).set_table_styles([{"selector":"th.col_heading.level0.col0","props":[("text-align","center")]}])
-                st.dataframe(styled_preview,use_container_width=True,hide_index=True)
+                st.markdown("""
+                <style>
+                table.spms-credentials {width:100%; border-collapse:collapse;}
+                table.spms-credentials th, table.spms-credentials td {padding:8px 10px; border:1px solid rgba(128,128,128,.25);}
+                table.spms-credentials th:first-child, table.spms-credentials td:first-child {text-align:center !important;}
+                table.spms-credentials th:not(:first-child), table.spms-credentials td:not(:first-child) {text-align:left;}
+                </style>
+                """, unsafe_allow_html=True)
+                st.markdown(display_preview.to_html(index=False,escape=True,classes="spms-credentials"),unsafe_allow_html=True)
                 st.download_button("Download credentials (CSV)",st.session_state["spms_bulk_password_preview"].to_csv(index=False).encode("utf-8-sig"),"SPMS_Student_Login_Credentials.csv","text/csv",key="download_bulk_student_credentials")
                 st.warning("This file contains plain-text temporary passwords. Store it securely and distribute credentials privately.")
                 if st.button("Create login accounts for all listed students",key="create_all_bulk_student_logins"):
