@@ -356,6 +356,8 @@ def admin_portal(user):
             st.write(f"Students without login accounts: **{len(bulk_rows)}**")
             if st.button("Generate bulk passwords",type="primary",key="generate_bulk_student_passwords"):
                 st.session_state["spms_bulk_password_preview"]=pd.DataFrame([{k:v for k,v in row.items() if k!="student_id"} for row in bulk_rows])
+            # Refresh preview from current generator rules so stale usernames are not retained.
+            st.session_state["spms_bulk_password_preview"]=pd.DataFrame([{k:v for k,v in row.items() if k!="student_id"} for row in bulk_rows])
             if "spms_bulk_password_preview" in st.session_state:
                 show_bulk_passwords=st.checkbox("Show / Hide generated passwords",value=False,key="show_bulk_student_passwords")
                 display_preview=st.session_state["spms_bulk_password_preview"].copy()
