@@ -288,7 +288,7 @@ def admin_portal(user):
                                 lines[-1]["words"].append(word)
                         for line in lines:
                             tokens=[w["text"].strip() for w in sorted(line["words"],key=lambda w:w["x0"])]
-                            if len(tokens)<2 or not re.fullmatch(r"\\d{1,3}",tokens[0]):
+                            if len(tokens)<2 or not re.fullmatch(r"\d{1,3}",tokens[0]):
                                 continue
                             roll=int(tokens[0])
                             name=" ".join(tokens[1:]).strip()
